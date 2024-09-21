@@ -55,13 +55,15 @@
 			<div id="nav">
 				<select id="files">
 				
-				<option value="file0">github.com/greycubesgav/integrity/pkg/integrity/config.go (83.3%)</option>
+				<option value="file0">github.com/greycubesgav/integrity/cmd/integrity/integrity.go (0.0%)</option>
 				
-				<option value="file1">github.com/greycubesgav/integrity/pkg/integrity/integrity.go (86.9%)</option>
+				<option value="file1">github.com/greycubesgav/integrity/pkg/integrity/config.go (83.5%)</option>
 				
-				<option value="file2">github.com/greycubesgav/integrity/pkg/integrity/oshash.go (80.6%)</option>
+				<option value="file2">github.com/greycubesgav/integrity/pkg/integrity/integrity.go (85.9%)</option>
 				
-				<option value="file3">github.com/greycubesgav/integrity/pkg/integrity/phash.go (75.0%)</option>
+				<option value="file3">github.com/greycubesgav/integrity/pkg/integrity/oshash.go (80.6%)</option>
+				
+				<option value="file4">github.com/greycubesgav/integrity/pkg/integrity/phash.go (75.0%)</option>
 				
 				</select>
 			</div>
@@ -75,7 +77,21 @@
 		</div>
 		<div id="content">
 		
-		<pre class="file" id="file0" style="display: none">package integrity
+		<pre class="file" id="file0" style="display: none">package main
+
+import (
+        "os"
+
+        "github.com/greycubesgav/integrity/pkg/integrity"
+)
+
+func main() <span class="cov0" title="0">{
+        status := integrity.Run()
+        os.Exit(status)
+}</span>
+</pre>
+		
+		<pre class="file" id="file1" style="display: none">package integrity
 
 import (
         "crypto"
@@ -89,6 +105,7 @@ import (
 
         "github.com/pborman/getopt/v2"
         "github.com/sirupsen/logrus"
+        "golang.org/x/term"
 )
 
 //go:embed help.txt
@@ -124,6 +141,7 @@ type Config struct {
         ShowHelp            bool
         ShowVersion         bool
         ShowInfo            bool
+        showProgress        bool
         Verbose             bool
         Quiet               bool
         VerboseLevel        int
@@ -148,6 +166,7 @@ type Config struct {
         digestList          map[string]crypto.Hash
         digestNames         []string
         binaryDigestName    string
+        isTerminal          bool
 }
 
 func newConfig() *Config <span class="cov8" title="1">{
@@ -155,6 +174,7 @@ func newConfig() *Config <span class="cov8" title="1">{
                 ShowHelp:            false,
                 ShowVersion:         false,
                 ShowInfo:            false,
+                showProgress:        false,
                 Action_Check:        false,
                 Action_Add:          false,
                 Action_Delete:       false,
@@ -179,6 +199,7 @@ func newConfig() *Config <span class="cov8" title="1">{
                 digestList:          make(map[string]crypto.Hash),
                 digestNames:         make([]string, 0),
                 binaryDigestName:    "",
+                isTerminal:          term.IsTerminal(int(os.Stdout.Fd())),
         }
         c.parseCmdlineOpt()
         return c
@@ -199,6 +220,7 @@ func (c *Config) parseCmdlineOpt() <span class="cov8" title="1">{
         getopt.FlagLong(&amp;c.Action_Transform, "fix-old", 0, "fix an old extended attribute value name to the current format")
         getopt.FlagLong(&amp;c.Option_AllDigests, "all", 'x', "include all digests, not just the default digest. Only applies to --delete and --list options")
         getopt.FlagLong(&amp;c.Option_Force, "force", 'f', "force the calculation and writing of a checksum even if one already exists (default behaviour is to skip files with checksums already stored)")
+        getopt.FlagLong(&amp;c.showProgress, "progress", 'p', "show the progress of each file checksum calculation")
         getopt.FlagLong(&amp;c.Verbose, "verbose", 'v', "output more information.")
         getopt.FlagLong(&amp;c.Quiet, "quiet", 'q', "output less information.")
         getopt.FlagLong(&amp;c.logLevelName, "loglevel", 0, "set the logging level. One of: panic, fatal, error, warn, info, debug, trace.")
@@ -405,7 +427,7 @@ func printHelp() <span class="cov8" title="1">{
 }</span>
 </pre>
 		
-		<pre class="file" id="file1" style="display: none">package integrity
+		<pre class="file" id="file2" style="display: none">package integrity
 
 import (
         _ "crypto/md5"
@@ -435,10 +457,14 @@ type integrity_fileCard struct {
         digest_name string
 }
 
+// Buffer size for reading from file to show progress
+const fileBufferSize = 1024 * 1024 // 1MB
+
 // ToDo Add option to skip mac files http://www.westwind.com/reference/OS-X/invisibles.html
 // ToDo change errors to summarise at end like rsync - some errors occurred
 // ToDo check all errors goto stderr all normal messages go to stdout
 
+// Global config structure used througout the code
 var config *Config = nil
 
 func integ_testChecksumStored(currentFile *integrity_fileCard) (bool, error) <span class="cov8" title="1">{
@@ -580,9 +606,53 @@ func integ_generateChecksum(currentFile *integrity_fileCard) error <span class="
                         return fmt.Errorf("integ_generateChecksum: hash object [%s] not supported", hashObj)
                 }</span>
                 <span class="cov8" title="1">hashFunc := hashObj.New()
-                if _, err := io.Copy(hashFunc, fileHandle); err != nil </span><span class="cov0" title="0">{
-                        return err
-                }</span>
+                // If we're showing a progress bar, we write in chunks of 1MB
+                if config.showProgress </span><span class="cov8" title="1">{
+                        fileInfo := *currentFile.FileInfo
+                        readBuffer := make([]byte, fileBufferSize)
+                        var fileTotalBytesRead int64 = 0
+                        var filePercentageRead int64
+
+                        // If we are being piped to another command we output newlines instead of rewriting line
+                        var returnChar = '\r'
+                        if !config.isTerminal </span><span class="cov8" title="1">{
+                                returnChar = '\n'
+                        }</span>
+
+                        <span class="cov8" title="1">for </span><span class="cov8" title="1">{
+                                // Read a chunk of the file
+                                n, err := fileHandle.Read(readBuffer)
+                                if err != nil &amp;&amp; err != io.EOF </span><span class="cov0" title="0">{
+                                        return err
+                                }</span> else<span class="cov8" title="1"> if err == io.EOF </span><span class="cov8" title="1">{
+                                        break</span>
+                                }
+
+                                // Write the data chunk to the hash
+                                <span class="cov8" title="1">_, err = hashFunc.Write(readBuffer[:n])
+                                if err != nil </span><span class="cov0" title="0">{
+                                        return err
+                                }</span>
+
+                                // Update total bytes read
+                                <span class="cov8" title="1">fileTotalBytesRead += int64(n)
+
+                                // Percentage complete
+                                filePercentageRead = fileTotalBytesRead * 100 / fileInfo.Size()
+
+                                // Output progress, regardless of the verbosity level
+                                fmt.Printf("%s : read : %d%%%c", currentFile.fullpath, filePercentageRead, returnChar)</span>
+                        }
+                        // Return to start of line to overwrite percentage line
+                        <span class="cov8" title="1">if config.isTerminal </span><span class="cov0" title="0">{
+                                fmt.Printf("\r")
+                        }</span>
+                } else<span class="cov8" title="1"> {
+                        // If we're not showing a progress bar, we read the whole file and write it to the hash
+                        if _, err := io.Copy(hashFunc, fileHandle); err != nil </span><span class="cov0" title="0">{
+                                return err
+                        }</span>
+                }
                 <span class="cov8" title="1">currentFile.checksum = hex.EncodeToString(hashFunc.Sum(nil))</span>
         }
         <span class="cov8" title="1">config.logObject.Debugf("integ_generateChecksum currentFile.checksum:%s\n", currentFile.checksum)
@@ -699,7 +769,7 @@ func displayFileErrorMessage(fileDisplayPath string, message string) <span class
 
 func integ_generatefileDisplayPath(currentFile *integrity_fileCard) string <span class="cov8" title="1">{
         if config.Option_ShortPaths </span><span class="cov8" title="1">{
-                var fileInfo os.FileInfo = *currentFile.FileInfo
+                fileInfo := *currentFile.FileInfo
                 return fileInfo.Name()
         }</span> else<span class="cov8" title="1"> {
                 return currentFile.fullpath
@@ -726,7 +796,7 @@ func handle_path(path string, fileinfo os.FileInfo, err error) error <span class
                 }</span>
         }
 
-        <span class="cov8" title="1">config.logObject.Debugf("no errors contiuing\n")
+        <span class="cov8" title="1">config.logObject.Debugf("no errors continuing\n")
 
         if !fileinfo.IsDir() </span><span class="cov8" title="1">{
                 var currentFile integrity_fileCard
@@ -983,8 +1053,13 @@ func Run() int <span class="cov8" title="1">{
                                 }
                         }
                 } else<span class="cov8" title="1"> {
-                        handle_path(path, path_fileinfo, err)
-                }</span>
+                        if err = handle_path(path, path_fileinfo, err); err != nil </span><span class="cov0" title="0">{
+                                displayFileErrorMessageNoDigest(path, fmt.Sprintf("ERROR : %s", err.Error()))
+                                config.returnCode = 13 // Error handling path
+                                continue</span>
+                        }
+
+                }
         }
 
         <span class="cov8" title="1">config.logObject.Debugf("config.returnCode: %d\n", config.returnCode)
@@ -992,7 +1067,7 @@ func Run() int <span class="cov8" title="1">{
 }
 </pre>
 		
-		<pre class="file" id="file2" style="display: none">package integrity
+		<pre class="file" id="file3" style="display: none">package integrity
 
 import (
         "bytes"
@@ -1077,7 +1152,7 @@ func oshashFromFilePath(filePath string) (string, error) <span class="cov8" titl
 }
 </pre>
 		
-		<pre class="file" id="file3" style="display: none">package integrity
+		<pre class="file" id="file4" style="display: none">package integrity
 
 import (
         "fmt"
