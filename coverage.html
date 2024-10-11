@@ -59,11 +59,11 @@
 				
 				<option value="file1">github.com/greycubesgav/integrity/pkg/integrity/config.go (83.5%)</option>
 				
-				<option value="file2">github.com/greycubesgav/integrity/pkg/integrity/integrity.go (85.9%)</option>
+				<option value="file2">github.com/greycubesgav/integrity/pkg/integrity/integrity.go (85.7%)</option>
 				
-				<option value="file3">github.com/greycubesgav/integrity/pkg/integrity/oshash.go (80.6%)</option>
+				<option value="file3">github.com/greycubesgav/integrity/pkg/integrity/oshash.go (78.9%)</option>
 				
-				<option value="file4">github.com/greycubesgav/integrity/pkg/integrity/phash.go (75.0%)</option>
+				<option value="file4">github.com/greycubesgav/integrity/pkg/integrity/phash.go (73.3%)</option>
 				
 				</select>
 			</div>
@@ -585,9 +585,14 @@ func integ_generateChecksum(currentFile *integrity_fileCard) error <span class="
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov8" title="1">defer fileHandle.Close()
+        // Add a function to defer to ensure any issue closing the file is reported
+        <span class="cov8" title="1">defer func() </span><span class="cov8" title="1">{
+                if err := fileHandle.Close(); err != nil </span><span class="cov0" title="0">{
+                        fmt.Fprintf(os.Stderr, "Error closing file: %s\n", err)
+                }</span>
+        }()
 
-        config.logObject.Debugf("integ_generateChecksum config.DigestName:%s\n", config.DigestName)
+        <span class="cov8" title="1">config.logObject.Debugf("integ_generateChecksum config.DigestName:%s\n", config.DigestName)
 
         if config.DigestName == "oshash" </span><span class="cov8" title="1">{
                 currentFile.checksum, err = oshashFromFilePath(currentFile.fullpath)
@@ -744,7 +749,7 @@ func integ_printChecksum(currentFile *integrity_fileCard, fileDisplayPath string
 }
 
 func displayFileMessageNoDigest(fileDisplayPath string, message string) <span class="cov8" title="1">{
-        fmt.Fprintf(os.Stdout, "%s : %s\n", fileDisplayPath, message)
+        fmt.Printf("%s : %s\n", fileDisplayPath, message)
 }</span>
 
 func displayFileErrorMessageNoDigest(fileDisplayPath string, message string) <span class="cov8" title="1">{
@@ -759,7 +764,7 @@ func displayFileMessage(fileDisplayPath string, message string) <span class="cov
         }</span> else<span class="cov8" title="1"> if config.DisplayFormat == "cksum" </span><span class="cov8" title="1">{
                 fmt.Printf("%s (%s) = %s\n", config.DigestName, fileDisplayPath, message)
         }</span> else<span class="cov8" title="1"> {
-                fmt.Fprintf(os.Stdout, "%s : %s : %s\n", fileDisplayPath, config.DigestName, message)
+                fmt.Printf("%s : %s : %s\n", fileDisplayPath, config.DigestName, message)
         }</span>
 }
 
@@ -1087,9 +1092,14 @@ func oshashFromFilePath(filePath string) (string, error) <span class="cov8" titl
         if err != nil </span><span class="cov0" title="0">{
                 return "", err
         }</span>
-        <span class="cov8" title="1">defer f.Close()
+        // Add a function to defer to ensure any issue closing the file is reported
+        <span class="cov8" title="1">defer func() </span><span class="cov8" title="1">{
+                if err := f.Close(); err != nil </span><span class="cov0" title="0">{
+                        fmt.Fprintf(os.Stderr, "Error closing file: %s\n", err)
+                }</span>
+        }()
 
-        fi, err := f.Stat()
+        <span class="cov8" title="1">fi, err := f.Stat()
         if err != nil </span><span class="cov0" title="0">{
                 return "", err
         }</span>
@@ -1175,9 +1185,15 @@ func integrityPhashFromFile(filePath string) (string, error) <span class="cov8" 
         if err != nil </span><span class="cov0" title="0">{
                 return "", err
         }</span>
-        <span class="cov8" title="1">defer file.Close()
 
-        fileInfo, err := file.Stat()
+        // Add a function to defer to ensure any issue closing the file is reported
+        <span class="cov8" title="1">defer func() </span><span class="cov8" title="1">{
+                if err := file.Close(); err != nil </span><span class="cov0" title="0">{
+                        fmt.Fprintf(os.Stderr, "Error closing file: %s\n", err)
+                }</span>
+        }()
+
+        <span class="cov8" title="1">fileInfo, err := file.Stat()
         if err != nil </span><span class="cov0" title="0">{
                 return "", err
         }</span>
