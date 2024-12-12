@@ -57,7 +57,7 @@
 				
 				<option value="file0">github.com/greycubesgav/integrity/cmd/integrity/integrity.go (0.0%)</option>
 				
-				<option value="file1">github.com/greycubesgav/integrity/pkg/integrity/config.go (83.5%)</option>
+				<option value="file1">github.com/greycubesgav/integrity/pkg/integrity/config.go (82.0%)</option>
 				
 				<option value="file2">github.com/greycubesgav/integrity/pkg/integrity/integrity.go (85.7%)</option>
 				
@@ -108,10 +108,10 @@ import (
         "golang.org/x/term"
 )
 
-//go:embed help.txt
+//go:embed docs/help.txt
 var helpText string
 
-//go:embed usage.txt
+//go:embed docs/usage.txt
 var usageText string
 
 const integrity_website = "https://github.com/greycubesgav/integrity"
@@ -141,6 +141,7 @@ type Config struct {
         ShowHelp            bool
         ShowVersion         bool
         ShowInfo            bool
+        ShowUsage           bool
         showProgress        bool
         Verbose             bool
         Quiet               bool
@@ -174,6 +175,7 @@ func newConfig() *Config <span class="cov8" title="1">{
                 ShowHelp:            false,
                 ShowVersion:         false,
                 ShowInfo:            false,
+                ShowUsage:           false,
                 showProgress:        false,
                 Action_Check:        false,
                 Action_Add:          false,
@@ -213,6 +215,7 @@ func (c *Config) parseCmdlineOpt() <span class="cov8" title="1">{
         getopt.FlagLong(&amp;c.ShowHelp, "help", 'h', "show this help")
         getopt.FlagLong(&amp;c.ShowVersion, "version", 0, "show version")
         getopt.FlagLong(&amp;c.ShowInfo, "info", 0, "show information")
+        getopt.FlagLong(&amp;c.ShowUsage, "usage", 0, "show command flag usage")
         getopt.FlagLong(&amp;c.Action_Check, "check", 'c', "check the checksum of the file matches the one stored in the extended attributes [default]")
         getopt.FlagLong(&amp;c.Action_Add, "add", 'a', "calculate the checksum of the file and add it to the extended attributes")
         getopt.FlagLong(&amp;c.Action_Delete, "delete", 'd', "delete a checksum stored for a file")
@@ -243,6 +246,12 @@ func (c *Config) parseCmdlineOpt() <span class="cov8" title="1">{
         <span class="cov8" title="1">if c.ShowVersion </span><span class="cov8" title="1">{
                 fmt.Printf("%s\n", integrity_version)
                 c.returnCode = 1 // Show version
+                return
+        }</span>
+        // Show just the command flags and exit
+        <span class="cov8" title="1">if c.ShowUsage </span><span class="cov0" title="0">{
+                getopt.Usage()
+                c.returnCode = 1 // Show info
                 return
         }</span>
 
@@ -422,7 +431,9 @@ func printHelp() <span class="cov8" title="1">{
         fmt.Printf("integrity version %s\n", integrity_version)
         fmt.Printf("Web site: %s\n", integrity_website)
         fmt.Println(helpText)
-        getopt.Usage()
+        //getopt.Usage()
+        getopt.PrintUsage(os.Stdout)
+        fmt.Println("Usage Examples:")
         fmt.Println(usageText)
 }</span>
 </pre>
