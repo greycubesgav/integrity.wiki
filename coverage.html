@@ -57,7 +57,7 @@
 				
 				<option value="file0">github.com/greycubesgav/integrity/cmd/integrity/integrity.go (0.0%)</option>
 				
-				<option value="file1">github.com/greycubesgav/integrity/pkg/integrity/config.go (82.0%)</option>
+				<option value="file1">github.com/greycubesgav/integrity/pkg/integrity/config.go (80.3%)</option>
 				
 				<option value="file2">github.com/greycubesgav/integrity/pkg/integrity/integrity.go (85.7%)</option>
 				
@@ -104,8 +104,19 @@ import (
         "strings"
 
         "github.com/pborman/getopt/v2"
-        "github.com/sirupsen/logrus"
         "golang.org/x/term"
+)
+
+type logLevel int
+
+const (
+        logLevelPanic logLevel = iota
+        logLevelFatal
+        logLevelError
+        logLevelWarn
+        logLevelInfo
+        logLevelDebug
+        logLevelTrace
 )
 
 //go:embed docs/help.txt
@@ -162,12 +173,43 @@ type Config struct {
         xattribute_fullname string
         xattribute_prefix   string
         logLevelName        string
-        logObject           *logrus.Logger
+        logLevel            logLevel
         returnCode          int // used to store a return code for the cmd util
         digestList          map[string]crypto.Hash
         digestNames         []string
         binaryDigestName    string
         isTerminal          bool
+}
+
+// Logging function, only outputs if the log level is less than or equal to the current log level
+func (c *Config) log(level string, format string, args ...interface{}) <span class="cov8" title="1">{
+        var logLevel logLevel
+        switch level </span>{
+        case "panic":<span class="cov0" title="0">
+                logLevel = logLevelPanic</span>
+        case "fatal":<span class="cov0" title="0">
+                logLevel = logLevelFatal</span>
+        case "error":<span class="cov8" title="1">
+                logLevel = logLevelError</span>
+        case "warn":<span class="cov0" title="0">
+                logLevel = logLevelWarn</span>
+        case "info":<span class="cov8" title="1">
+                logLevel = logLevelInfo</span>
+        case "debug":<span class="cov8" title="1">
+                logLevel = logLevelDebug</span>
+        case "trace":<span class="cov0" title="0">
+                logLevel = logLevelTrace</span>
+        default:<span class="cov0" title="0">
+                logLevel = logLevelInfo</span>
+        }
+
+        <span class="cov8" title="1">if logLevel &lt;= c.logLevel </span><span class="cov8" title="1">{
+                if logLevel &lt;= 2 </span><span class="cov8" title="1">{
+                        fmt.Fprintf(os.Stderr, format, args...)
+                }</span> else<span class="cov8" title="1"> {
+                        fmt.Fprintf(os.Stdout, format, args...)
+                }</span>
+        }
 }
 
 func newConfig() *Config <span class="cov8" title="1">{
@@ -196,7 +238,7 @@ func newConfig() *Config <span class="cov8" title="1">{
                 xattribute_fullname: "",
                 xattribute_prefix:   "",
                 logLevelName:        "info",
-                logObject:           logrus.New(),
+                logLevel:            logLevelInfo,
                 returnCode:          0,
                 digestList:          make(map[string]crypto.Hash),
                 digestNames:         make([]string, 0),
@@ -269,21 +311,21 @@ func (c *Config) parseCmdlineOpt() <span class="cov8" title="1">{
         // Setup the logging level
         //-----------------------------------------------------------------------------------------
         <span class="cov8" title="1">if c.logLevelName == "trace" </span><span class="cov0" title="0">{
-                c.logObject.SetLevel(logrus.TraceLevel)
+                c.logLevel = logLevelTrace
         }</span> else<span class="cov8" title="1"> if c.logLevelName == "debug" </span><span class="cov8" title="1">{
-                c.logObject.SetLevel(logrus.DebugLevel)
+                c.logLevel = logLevelDebug
         }</span> else<span class="cov8" title="1"> if c.logLevelName == "info" </span><span class="cov8" title="1">{
-                c.logObject.SetLevel(logrus.InfoLevel)
+                c.logLevel = logLevelInfo
         }</span> else<span class="cov0" title="0"> if c.logLevelName == "warn" </span><span class="cov0" title="0">{
-                c.logObject.SetLevel(logrus.WarnLevel)
+                c.logLevel = logLevelWarn
         }</span> else<span class="cov0" title="0"> if c.logLevelName == "fatal" </span><span class="cov0" title="0">{
-                c.logObject.SetLevel(logrus.FatalLevel)
+                c.logLevel = logLevelFatal
         }</span> else<span class="cov0" title="0"> if c.logLevelName == "panic" </span><span class="cov0" title="0">{
-                c.logObject.SetLevel(logrus.PanicLevel)
+                c.logLevel = logLevelPanic
         }</span> else<span class="cov0" title="0"> {
-                c.logObject.SetLevel(logrus.InfoLevel)
+                c.logLevel = logLevelInfo
         }</span>
-        <span class="cov8" title="1">c.logObject.Debugf("LogObjectlevel : [%s]\n", c.logObject.Level)
+        <span class="cov8" title="1">c.log("debug", "LogObjectlevel : [%d]\n", c.logLevel)
 
         //-----------------------------------------------------------------------------------------
         // Main Actions
@@ -299,7 +341,7 @@ func (c *Config) parseCmdlineOpt() <span class="cov8" title="1">{
         }</span> else<span class="cov8" title="1"> if c.Action_Transform </span><span class="cov8" title="1">{
                 c.Action = "transform"
         }</span>
-        <span class="cov8" title="1">c.logObject.Debugf("c.Action: '%s'\n", c.Action)
+        <span class="cov8" title="1">c.log("debug", "c.Action: '%s'\n", c.Action)
 
         //-----------------------------------------------------------------------------------------
         // Workout the digest we are using
@@ -340,7 +382,7 @@ func (c *Config) parseCmdlineOpt() <span class="cov8" title="1">{
 
         // Check if the display format doesn't make the digest
         <span class="cov8" title="1">if c.DisplayFormat != "" </span><span class="cov8" title="1">{
-                c.logObject.Debugf("c.DisplayFormat: '%s'\n", c.DisplayFormat)
+                c.log("debug", "c.DisplayFormat: '%s'\n", c.DisplayFormat)
                 // Either we override the action to be list, or we error that the action is not list
                 // if c.Action != "list" {
                 //         fmt.Fprintf(os.Stderr, "Error : Display format provided but not performing list '%s'\n Should be one of: sha1sum, md5sum\n", c.DisplayFormat)
@@ -353,14 +395,14 @@ func (c *Config) parseCmdlineOpt() <span class="cov8" title="1">{
                 switch c.DisplayFormat </span>{
                 case "sha1sum":<span class="cov8" title="1">
                         if c.binaryDigestName != "" &amp;&amp; c.binaryDigestName != "sha1" </span><span class="cov0" title="0">{
-                                fmt.Fprintf(os.Stderr, "Error : asked for sha1sum output but not sha1 binary.\n")
+                                c.log("error", "Error : asked for sha1sum output but not sha1 binary.\n")
                                 c.returnCode = 6 // sha1sum output but not .md5 binary
                                 return
                         }</span>
                         <span class="cov8" title="1">c.digestNames = []string{"sha1"}</span>
                 case "md5sum":<span class="cov8" title="1">
                         if c.binaryDigestName != "" &amp;&amp; c.binaryDigestName != "md5" </span><span class="cov0" title="0">{
-                                fmt.Fprintf(os.Stderr, "Error : asked for md5sum output but not md5 binary.\n")
+                                c.log("error", "Error : asked for md5sum output but not md5 binary.\n")
                                 c.returnCode = 7 // md5sum output but not .md5 binary
                                 return
                         }</span>
@@ -368,12 +410,12 @@ func (c *Config) parseCmdlineOpt() <span class="cov8" title="1">{
                 case "cksum":<span class="cov8" title="1"></span>
                         // We will output any checksum in this case, no need to force the digest
                 default:<span class="cov8" title="1">
-                        fmt.Fprintf(os.Stderr, "Error : unknown display format '%s'\n Should be one of: sha1sum, md5sum\n", c.DisplayFormat)
+                        c.log("error", "Error : unknown display format '%s'\n Should be one of: sha1sum, md5sum\n", c.DisplayFormat)
                         c.returnCode = 4 // Unknown display format
                         return</span>
                 }
         }
-        <span class="cov8" title="1">c.logObject.Debugf("c.digestNames: '%s'\n", c.digestNames)
+        <span class="cov8" title="1">c.log("debug", "c.digestNames: '%s'\n", c.digestNames)
 
         //-----------------------------------------------------------------------------------------
         // Check we know all the given digest names
@@ -383,7 +425,7 @@ func (c *Config) parseCmdlineOpt() <span class="cov8" title="1">{
                         if digest, exists := digestTypes[digestName]; exists </span><span class="cov8" title="1">{
                                 c.digestList[digestName] = digest
                         }</span> else<span class="cov8" title="1"> {
-                                fmt.Fprintf(os.Stderr, "Error : unknown digest type '%s'\n", digestName)
+                                c.log("error", "Error : unknown digest type '%s'\n", digestName)
                                 c.returnCode = 5 // Unknown digest
                                 return
                         }</span>
@@ -399,20 +441,15 @@ func (c *Config) parseCmdlineOpt() <span class="cov8" title="1">{
         case "linux":<span class="cov8" title="1">
                 c.xattribute_prefix = fmt.Sprintf("user.%s.", xattribute_name)</span>
         default:<span class="cov0" title="0">
-                c.logObject.Fatalf("Error: non-supported OS type '%s'\n", runtime.GOOS)
-                c.logObject.Fatalf("Supported OS types 'darwin, freebsd, linux'\n")
+                c.log("error", "Error: non-supported OS type '%s'\nSupported OS types 'darwin, freebsd, linux'\n", runtime.GOOS)
                 c.returnCode = 3 // Unknown OS
                 return</span>
         }
-        <span class="cov8" title="1">c.logObject.Debugf("c.xattribute_prefix: '%s'\n", c.xattribute_prefix)
+        <span class="cov8" title="1">c.log("debug", "c.xattribute_prefix: '%s'\n", c.xattribute_prefix)
 
         // Show internal info about the apps
         if c.ShowInfo </span><span class="cov8" title="1">{
-                fmt.Printf("integrity version: %s\n", integrity_version)
-                fmt.Printf("integrity attribute prefix: %s\n", c.xattribute_prefix)
-                fmt.Printf("runtime environment: %s\n", runtime.GOOS)
-                fmt.Printf("digest list: %s\n", c.digestNames)
-                fmt.Printf("integrity verbose level: %d\n", c.VerboseLevel)
+                c.log("info", "integrity version: %s\nintegrity attribute prefix: %s\nruntime environment: %s\ndigest list: %s\nintegrity verbose level: %d\n", integrity_version, c.xattribute_prefix, runtime.GOOS, c.digestNames, c.VerboseLevel)
                 c.returnCode = 1 // Show info
                 return
         }</span>
@@ -599,11 +636,12 @@ func integ_generateChecksum(currentFile *integrity_fileCard) error <span class="
         // Add a function to defer to ensure any issue closing the file is reported
         <span class="cov8" title="1">defer func() </span><span class="cov8" title="1">{
                 if err := fileHandle.Close(); err != nil </span><span class="cov0" title="0">{
+                        // We don't use config.log here as we want to ensure this is a simple as possible
                         fmt.Fprintf(os.Stderr, "Error closing file: %s\n", err)
                 }</span>
         }()
 
-        <span class="cov8" title="1">config.logObject.Debugf("integ_generateChecksum config.DigestName:%s\n", config.DigestName)
+        <span class="cov8" title="1">config.log("debug", "integ_generateChecksum config.DigestName:%s\n", config.DigestName)
 
         if config.DigestName == "oshash" </span><span class="cov8" title="1">{
                 currentFile.checksum, err = oshashFromFilePath(currentFile.fullpath)
@@ -618,7 +656,7 @@ func integ_generateChecksum(currentFile *integrity_fileCard) error <span class="
         } else<span class="cov8" title="1"> {
                 hashObj := config.digestList[config.DigestName]
                 if !hashObj.Available() </span><span class="cov0" title="0">{
-                        config.logObject.Debugf("integ_generateChecksum !hashObj.Available():%s\n", config.DigestName)
+                        config.log("debug", "integ_generateChecksum !hashObj.Available():%s\n", config.DigestName)
                         return fmt.Errorf("integ_generateChecksum: hash object [%s] not supported", hashObj)
                 }</span>
                 <span class="cov8" title="1">hashFunc := hashObj.New()
@@ -671,7 +709,7 @@ func integ_generateChecksum(currentFile *integrity_fileCard) error <span class="
                 }
                 <span class="cov8" title="1">currentFile.checksum = hex.EncodeToString(hashFunc.Sum(nil))</span>
         }
-        <span class="cov8" title="1">config.logObject.Debugf("integ_generateChecksum currentFile.checksum:%s\n", currentFile.checksum)
+        <span class="cov8" title="1">config.log("debug", "integ_generateChecksum currentFile.checksum:%s\n", currentFile.checksum)
         return nil</span>
 }
 
@@ -792,10 +830,73 @@ func integ_generatefileDisplayPath(currentFile *integrity_fileCard) string <span
         }</span>
 }
 
+func Run() int <span class="cov8" title="1">{
+        config = newConfig()
+
+        config.log("debug", "integrity.Run()\n")
+        config.log("debug", "config.returnCode: %d\n", config.returnCode)
+
+        switch config.returnCode </span>{
+        case 0:<span class="cov8" title="1"></span>
+                // config.returnCode=0 reserved for success
+        case 1:<span class="cov8" title="1">
+                // config.returnCode=1 reserved for show help runs, we show output and then exit but it wasn't an error
+                return 0</span>
+        default:<span class="cov8" title="1">
+                return config.returnCode</span>
+        }
+
+        <span class="cov8" title="1">for _, path := range getopt.Args() </span><span class="cov8" title="1">{
+                // ToDo: Consider how to deal with symlinks, should be follow them?
+                config.log("debug", "path: '%s'\n", path)
+                path_fileinfo, err := os.Stat(path)
+                // If we can stat the given file
+                if err != nil </span><span class="cov8" title="1">{
+                        errorString := err.Error()
+                        if strings.Contains(errorString, "no such file or directory") </span><span class="cov8" title="1">{
+                                config.log("error", "%s : no such file or directory\n", path)
+                                config.returnCode = 10 // No such file or directory
+                                continue</span>
+                        }
+                        <span class="cov0" title="0">displayFileErrorMessageNoDigest(path, fmt.Sprintf("ERROR : %s", err.Error()))
+                        config.returnCode = 12 // Error stating file
+                        continue</span>
+                }
+
+                <span class="cov8" title="1">if path_fileinfo.IsDir() </span><span class="cov8" title="1">{
+                        config.log("debug", "path is directory: recurse? '%t'\n", config.Option_Recursive)
+                        if config.Option_Recursive </span><span class="cov8" title="1">{
+                                // Walk the directory structure
+                                err := filepath.Walk(path, handle_path)
+                                if err != nil </span><span class="cov0" title="0">{
+                                        config.log("debug", "Error from filepath.Walk: err(%s)", err.Error())
+                                        return 1
+                                }</span>
+                        } else<span class="cov8" title="1"> {
+                                switch config.VerboseLevel </span>{
+                                case 0, 1:<span class="cov8" title="1"></span>
+                                        // Don't print anything we're 'quiet' / this is not an error
+                                case 2:<span class="cov8" title="1">
+                                        displayFileMessageNoDigest(path, "skipping directory")</span>
+                                }
+                        }
+                } else<span class="cov8" title="1"> {
+                        if err = handle_path(path, path_fileinfo, err); err != nil </span><span class="cov0" title="0">{
+                                displayFileErrorMessageNoDigest(path, fmt.Sprintf("ERROR : %s", err.Error()))
+                                config.returnCode = 13 // Error handling path
+                                continue</span>
+                        }
+                }
+        }
+
+        <span class="cov8" title="1">config.log("debug", "config.returnCode: %d\n", config.returnCode)
+        return config.returnCode</span>
+}
+
 func handle_path(path string, fileinfo os.FileInfo, err error) error <span class="cov8" title="1">{
-        config.logObject.Debugf("handle_path: '%s'\n", path)
+        config.log("debug", "handle_path: '%s'\n", path)
         if err != nil </span><span class="cov8" title="1">{
-                config.logObject.Debugf("handle_path: error '%s'\n", err)
+                config.log("debug", "handle_path: error '%s'\n", err)
                 if strings.Contains(err.Error(), "permission denied") </span><span class="cov8" title="1">{
                         switch config.VerboseLevel </span>{
                         case 0, 1:<span class="cov8" title="1">
@@ -807,12 +908,12 @@ func handle_path(path string, fileinfo os.FileInfo, err error) error <span class
                         <span class="cov8" title="1">return filepath.SkipDir</span>
                 } else<span class="cov0" title="0"> {
                         // Handle the error and return it to stop walking
-                        fmt.Fprintf(os.Stderr, "Error walking the path : %v : %v\n", path, err)
+                        config.log("error", "Error walking the path : %v : %v\n", path, err)
                         return err
                 }</span>
         }
 
-        <span class="cov8" title="1">config.logObject.Debugf("no errors continuing\n")
+        <span class="cov8" title="1">config.log("debug", "no errors continuing\n")
 
         if !fileinfo.IsDir() </span><span class="cov8" title="1">{
                 var currentFile integrity_fileCard
@@ -827,7 +928,7 @@ func handle_path(path string, fileinfo os.FileInfo, err error) error <span class
                         for _, digestName := range config.digestNames </span><span class="cov8" title="1">{
                                 config.DigestName = digestName
                                 config.xattribute_fullname = config.xattribute_prefix + config.DigestName
-                                config.logObject.Debugf("list: '%s'\n", config.xattribute_fullname)
+                                config.log("debug", "list: '%s'\n", config.xattribute_fullname)
                                 if err = integ_printChecksum(&amp;currentFile, fileDisplayPath); err != nil </span><span class="cov8" title="1">{
                                         // Only continue as the function would have printed any error already
                                         continue</span>
@@ -838,7 +939,7 @@ func handle_path(path string, fileinfo os.FileInfo, err error) error <span class
                         for _, digestName := range config.digestNames </span><span class="cov8" title="1">{
                                 config.DigestName = digestName
                                 config.xattribute_fullname = config.xattribute_prefix + config.DigestName
-                                config.logObject.Debugf("delete: '%s'\n", config.xattribute_fullname)
+                                config.log("debug", "delete: '%s'\n", config.xattribute_fullname)
                                 hadAttribute, err := integ_removeChecksum(&amp;currentFile)
                                 if err != nil </span><span class="cov8" title="1">{
                                         switch config.VerboseLevel </span>{
@@ -874,7 +975,7 @@ func handle_path(path string, fileinfo os.FileInfo, err error) error <span class
                         for _, digestName := range config.digestNames </span><span class="cov8" title="1">{
                                 config.DigestName = digestName
                                 config.xattribute_fullname = config.xattribute_prefix + config.DigestName
-                                config.logObject.Debugf("add: '%s'\n", config.xattribute_fullname)
+                                config.log("debug", "add: '%s'\n", config.xattribute_fullname)
                                 if !config.Option_Force </span><span class="cov8" title="1">{
                                         var haveDigestStored bool
                                         haveDigestStored, err = integ_testChecksumStored(&amp;currentFile)
@@ -925,7 +1026,7 @@ func handle_path(path string, fileinfo os.FileInfo, err error) error <span class
                         for _, digestName := range config.digestNames </span><span class="cov8" title="1">{
                                 config.DigestName = digestName
                                 config.xattribute_fullname = config.xattribute_prefix + config.DigestName
-                                config.logObject.Debugf("check: '%s'\n", config.xattribute_fullname)
+                                config.log("debug", "check: '%s'\n", config.xattribute_fullname)
                                 var haveDigestStored bool
                                 if haveDigestStored, err = integ_testChecksumStored(&amp;currentFile); err != nil </span><span class="cov8" title="1">{
                                         switch config.VerboseLevel </span>{
@@ -1008,78 +1109,12 @@ func handle_path(path string, fileinfo os.FileInfo, err error) error <span class
                                 }
                         }
                 default:<span class="cov0" title="0">
-                        fmt.Fprintf(os.Stderr, "Error : Unknown action \"%s\"\n", config.Action)
+                        config.log("error", "Error : Unknown action \"%s\"\n", config.Action)
                         config.returnCode = 9 // Unknown action
                         return errors.New("unknown action")</span>
                 }
         }
         <span class="cov8" title="1">return nil</span>
-}
-
-func Run() int <span class="cov8" title="1">{
-
-        config = newConfig()
-
-        config.logObject.Debugf("integrity.Run()\n")
-        config.logObject.Debugf("config.returnCode: %d\n", config.returnCode)
-
-        switch config.returnCode </span>{
-        case 0:<span class="cov8" title="1"></span>
-                // config.returnCode=0 reserved for success
-        case 1:<span class="cov8" title="1">
-                // config.returnCode=1 reserved for show help runs, we show output and then exit but it wasn't an error
-                return 0</span>
-        default:<span class="cov8" title="1">
-                return config.returnCode</span>
-        }
-
-        <span class="cov8" title="1">for _, path := range getopt.Args() </span><span class="cov8" title="1">{
-
-                // ToDo: Consider how to deal with symlinks, should be follow them?
-                config.logObject.Debugf("path: '%s'\n", path)
-                path_fileinfo, err := os.Stat(path)
-                // If we can stat the given file
-                if err != nil </span><span class="cov8" title="1">{
-                        errorString := err.Error()
-                        if strings.Contains(errorString, "no such file or directory") </span><span class="cov8" title="1">{
-                                fmt.Fprintf(os.Stderr, "%s : no such file or directory\n", path)
-                                config.returnCode = 10 // No such file or directory
-                                continue</span>
-                        }
-                        <span class="cov0" title="0">displayFileErrorMessageNoDigest(path, fmt.Sprintf("ERROR : %s", err.Error()))
-                        config.returnCode = 12 // Error stating file
-                        continue</span>
-                }
-
-                <span class="cov8" title="1">if path_fileinfo.IsDir() </span><span class="cov8" title="1">{
-                        config.logObject.Debugf("path is directory: recurse? '%t'\n", config.Option_Recursive)
-                        if config.Option_Recursive </span><span class="cov8" title="1">{
-                                // Walk the directory structure
-                                err := filepath.Walk(path, handle_path)
-                                if err != nil </span><span class="cov0" title="0">{
-                                        config.logObject.Debugf("Error from filepath.Walk: err(%s)", err.Error())
-                                        return 1
-                                }</span>
-                        } else<span class="cov8" title="1"> {
-                                switch config.VerboseLevel </span>{
-                                case 0, 1:<span class="cov8" title="1"></span>
-                                        // Don't print anything we're 'quiet' / this is not an error
-                                case 2:<span class="cov8" title="1">
-                                        displayFileMessageNoDigest(path, "skipping directory")</span>
-                                }
-                        }
-                } else<span class="cov8" title="1"> {
-                        if err = handle_path(path, path_fileinfo, err); err != nil </span><span class="cov0" title="0">{
-                                displayFileErrorMessageNoDigest(path, fmt.Sprintf("ERROR : %s", err.Error()))
-                                config.returnCode = 13 // Error handling path
-                                continue</span>
-                        }
-
-                }
-        }
-
-        <span class="cov8" title="1">config.logObject.Debugf("config.returnCode: %d\n", config.returnCode)
-        return config.returnCode</span>
 }
 </pre>
 		
